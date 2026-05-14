@@ -1,0 +1,973 @@
+<!doctype html>
+<html lang="id">
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Monitoring Inkubator Telur Puyuh</title>
+
+<!-- FIREBASE -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<!-- TAILWIND -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- CHART -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- EXCEL -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<style>
+
+body{
+background:#f5f7fb;
+font-family:sans-serif;
+color:#111827;
+}
+
+.dashboard-card{
+background:white;
+border-radius:18px;
+padding:20px;
+box-shadow:0 4px 12px rgba(0,0,0,0.08);
+transition:0.3s;
+}
+
+.dashboard-card:hover{
+transform:translateY(-3px);
+}
+
+.chart-container{
+height:350px;
+}
+
+.logo{
+width:80px;
+height:80px;
+border-radius:50%;
+object-fit:cover;
+}
+
+table{
+width:100%;
+border-collapse:collapse;
+}
+
+th,td{
+padding:10px;
+border:1px solid #d1d5db;
+text-align:center;
+}
+
+th{
+background:#e5e7eb;
+}
+
+tr:nth-child(even){
+background:#f9fafb;
+}
+
+.status-on{
+background:#22c55e;
+color:white;
+padding:6px 12px;
+border-radius:10px;
+font-weight:bold;
+display:inline-block;
+}
+
+.status-off{
+background:#ef4444;
+color:white;
+padding:6px 12px;
+border-radius:10px;
+font-weight:bold;
+display:inline-block;
+}
+
+</style>
+
+</head>
+
+<body class="p-5">
+
+<!-- ================= HEADER ================= -->
+
+<div class="flex justify-center items-center gap-6 mb-5">
+
+<img 
+src="https://i.ibb.co.com/SX4cDvsc/logo-univ.png"
+class="logo"
+>
+
+<div class="text-center">
+
+<h1 class="text-4xl font-bold text-center">
+Monitoring Inkubator Telur Puyuh
+</h1>
+
+</div>
+
+<img 
+src="https://i.ibb.co.com/wZ4p7xhb/logo-hima.png"
+class="logo"
+>
+
+</div>
+
+<!-- ================= WIFI + CLOCK ================= -->
+
+<div class="flex justify-center gap-4 mb-6">
+
+<div 
+class="flex items-center gap-2 px-5 py-2 rounded-full border border-gray-300 bg-white shadow-sm"
+>
+
+<div 
+id="wifi-dot"
+class="w-3 h-3 rounded-full bg-red-500"
+></div>
+
+<span 
+id="wifi-status"
+class="text-sm font-medium text-red-500"
+>
+Tidak Terhubung
+</span>
+
+</div>
+
+<div 
+class="flex items-center gap-2 px-5 py-2 rounded-full border border-gray-300 bg-white shadow-sm"
+>
+
+<span class="text-sm text-gray-500">
+Update:
+</span>
+
+<span 
+id="clock"
+class="text-sm font-semibold text-green-500"
+>
+--
+</span>
+
+</div>
+
+</div>
+
+<!-- ================= STATUS RELAY ================= -->
+
+<div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
+
+<div class="dashboard-card text-center">
+
+<h2 class="text-xl font-bold mb-3">
+Lampu
+
+<span id="lamp-status" class="status-off">
+OFF
+</span>
+
+</h2>
+
+</div>
+
+<div class="dashboard-card text-center">
+
+<h2 class="text-xl font-bold mb-3">
+Kipas
+
+<span id="fan-status" class="status-off">
+OFF
+</span>
+
+</h2>
+
+</div>
+
+<div class="dashboard-card text-center">
+
+<h2 class="text-xl font-bold mb-3">
+Motor
+
+<span id="motor-status" class="status-off">
+OFF
+</span>
+
+</h2>
+
+</div>
+
+</div>
+
+<!-- ================= SENSOR ================= -->
+
+<div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+
+<div class="dashboard-card">
+
+<h2 class="text-xl font-bold mb-3">
+🌡️ Temperature Raw
+</h2>
+
+<p id="temp-raw" class="text-4xl font-bold text-red-500">
+-
+</p>
+
+</div>
+
+<div class="dashboard-card">
+
+<h2 class="text-xl font-bold mb-3">
+🌡️ Temperature Kalman
+</h2>
+
+<p id="temp-kalman" class="text-4xl font-bold text-green-500">
+-
+</p>
+
+</div>
+
+<div class="dashboard-card">
+
+<h2 class="text-xl font-bold mb-3">
+💧 Humidity Raw
+</h2>
+
+<p id="humid-raw" class="text-4xl font-bold text-yellow-500">
+-
+</p>
+
+</div>
+
+<div class="dashboard-card">
+
+<h2 class="text-xl font-bold mb-3">
+💧 Humidity Kalman
+</h2>
+
+<p id="humid-kalman" class="text-4xl font-bold text-blue-500">
+-
+</p>
+
+</div>
+
+</div>
+
+<!-- ================= GRAFIK SUHU ================= -->
+
+<div class="dashboard-card mb-6">
+
+<div class="flex justify-between items-center mb-5">
+
+<h2 class="text-2xl font-bold">
+Grafik Suhu
+</h2>
+
+<button
+onclick="resetTempGraph()"
+class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg"
+>
+Reset Grafik
+</button>
+
+</div>
+
+<div class="chart-container">
+<canvas id="tempChart"></canvas>
+</div>
+
+</div>
+
+<!-- ================= GRAFIK KELEMBAPAN ================= -->
+
+<div class="dashboard-card mb-6">
+
+<div class="flex justify-between items-center mb-5">
+
+<h2 class="text-2xl font-bold">
+Grafik Kelembapan
+</h2>
+
+<button
+onclick="resetHumidGraph()"
+class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg"
+>
+Reset Grafik
+</button>
+
+</div>
+
+<div class="chart-container">
+<canvas id="humidChart"></canvas>
+</div>
+
+</div>
+
+<!-- ================= TABEL ================= -->
+
+<div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+
+<div class="dashboard-card">
+
+<div class="flex justify-between items-center mb-4">
+
+<h2 class="text-2xl font-bold">
+Tabel Suhu
+</h2>
+
+<button
+onclick="downloadExcelTemp()"
+class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg"
+>
+Download
+</button>
+
+</div>
+
+<div style="max-height:350px;overflow:auto;">
+
+<table>
+
+<thead>
+<tr>
+<th>Waktu</th>
+<th>Suhu Raw</th>
+<th>Suhu Kalman</th>
+</tr>
+</thead>
+
+<tbody id="temp-table"></tbody>
+
+</table>
+
+</div>
+
+</div>
+
+<div class="dashboard-card">
+
+<div class="flex justify-between items-center mb-4">
+
+<h2 class="text-2xl font-bold">
+Tabel Kelembapan
+</h2>
+
+<button
+onclick="downloadExcelHumid()"
+class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg"
+>
+Download
+</button>
+
+</div>
+
+<div style="max-height:350px;overflow:auto;">
+
+<table>
+
+<thead>
+<tr>
+<th>Waktu</th>
+<th>Kelembapan Raw</th>
+<th>Kelembapan Kalman</th>
+</tr>
+</thead>
+
+<tbody id="humid-table"></tbody>
+
+</table>
+
+</div>
+
+</div>
+
+</div>
+
+<!-- ================= FOOTER ================= -->
+
+<div class="dashboard-card text-center mt-10">
+
+<p class="text-gray-600 mt-2">
+Teknik Elektro - Universitas Teknokrat Indonesia
+</p>
+
+</div>
+
+<script>
+
+/* ================= FIREBASE ================= */
+
+const firebaseConfig = {
+
+databaseURL:
+"https://inkubator-penetas-telur-puyuh-default-rtdb.asia-southeast1.firebasedatabase.app"
+
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const db = firebase.database();
+
+/* ================= GLOBAL ================= */
+
+const MAX_DATA_POINTS = 3600;
+
+let labels=[];
+
+let tempRawData=[];
+let tempKalmanData=[];
+
+let humidRawData=[];
+let humidKalmanData=[];
+
+let tableData=[];
+
+/* ================= CLOCK ================= */
+
+function updateClock(){
+
+const now = new Date();
+
+document.getElementById('clock').innerHTML =
+now.toLocaleTimeString('id-ID');
+
+}
+
+setInterval(updateClock,1000);
+
+/* ================= GRAFIK SUHU ================= */
+
+const tempChart = new Chart(
+
+document.getElementById('tempChart'),
+
+{
+type:'line',
+
+data:{
+
+labels:labels,
+
+datasets:[
+
+{
+label:'Temp Raw',
+data:tempRawData,
+borderColor:'red',
+backgroundColor:'rgba(255,0,0,0.1)',
+pointRadius:1,
+borderWidth:2,
+tension:0.3
+},
+
+{
+label:'Temp Kalman',
+data:tempKalmanData,
+borderColor:'green',
+backgroundColor:'rgba(0,255,0,0.1)',
+pointRadius:1,
+borderWidth:2,
+tension:0.3
+}
+
+]
+
+},
+
+options:{
+
+responsive:true,
+
+plugins:{
+legend:{
+labels:{
+color:'black'
+}
+}
+},
+
+scales:{
+
+x:{
+ticks:{
+color:'black',
+maxTicksLimit:20
+}
+},
+
+y:{
+beginAtZero:false,
+ticks:{
+color:'black'
+}
+}
+
+}
+
+}
+
+});
+
+/* ================= GRAFIK KELEMBAPAN ================= */
+
+const humidChart = new Chart(
+
+document.getElementById('humidChart'),
+
+{
+type:'line',
+
+data:{
+
+labels:labels,
+
+datasets:[
+
+{
+label:'Humid Raw',
+data:humidRawData,
+borderColor:'yellow',
+backgroundColor:'rgba(255,255,0,0.1)',
+pointRadius:1,
+borderWidth:2,
+tension:0.3
+},
+
+{
+label:'Humid Kalman',
+data:humidKalmanData,
+borderColor:'#00BFFF',
+backgroundColor:'rgba(0,191,255,0.1)',
+pointRadius:1,
+borderWidth:2,
+tension:0.3
+}
+
+]
+
+},
+
+options:{
+
+responsive:true,
+
+plugins:{
+legend:{
+labels:{
+color:'black'
+}
+}
+},
+
+scales:{
+
+x:{
+ticks:{
+color:'black',
+maxTicksLimit:20
+}
+},
+
+y:{
+beginAtZero:false,
+ticks:{
+color:'black'
+}
+}
+
+}
+
+}
+
+});
+
+/* ================= LOAD HISTORY ================= */
+
+db.ref("history").once("value", snapshot => {
+
+if(snapshot.exists()){
+
+const history = snapshot.val();
+
+Object.keys(history).forEach(key => {
+
+const d = history[key];
+
+labels.push(d.time);
+
+tempRawData.push(d.temperature_raw);
+tempKalmanData.push(d.temperature_kalman);
+
+humidRawData.push(d.humidity_raw);
+humidKalmanData.push(d.humidity_kalman);
+
+tableData.push({
+
+time:d.time,
+
+tRaw:d.temperature_raw,
+tKal:d.temperature_kalman,
+
+hRaw:d.humidity_raw,
+hKal:d.humidity_kalman
+
+});
+
+});
+
+tempChart.update();
+humidChart.update();
+
+updateTable();
+
+}
+
+});
+
+/* ================= PROCESS DATA ================= */
+
+function processData(data){
+
+const now = new Date();
+
+const timeString =
+now.toLocaleTimeString();
+
+/* SENSOR */
+
+document.getElementById('temp-raw').textContent =
+data.temperature_raw.toFixed(1) + " °C";
+
+document.getElementById('temp-kalman').textContent =
+data.temperature_kalman.toFixed(2) + " °C";
+
+document.getElementById('humid-raw').textContent =
+data.humidity_raw.toFixed(1) + " %";
+
+document.getElementById('humid-kalman').textContent =
+data.humidity_kalman.toFixed(2) + " %";
+
+/* RELAY */
+
+if(data.temperature_kalman < 38){
+
+setStatus('lamp-status',true);
+
+}else{
+
+setStatus('lamp-status',false);
+
+}
+
+if(data.humidity_kalman < 70){
+
+setStatus('fan-status',true);
+
+}else{
+
+setStatus('fan-status',false);
+
+}
+
+updateMotorStatus();
+
+/* SIMPAN HISTORY */
+
+const newData = {
+
+time:timeString,
+
+timestamp:Date.now(),
+
+temperature_raw:data.temperature_raw,
+temperature_kalman:data.temperature_kalman,
+
+humidity_raw:data.humidity_raw,
+humidity_kalman:data.humidity_kalman
+
+};
+
+db.ref("history").push(newData);
+
+/* UPDATE DATA */
+
+labels.push(timeString);
+
+tempRawData.push(data.temperature_raw);
+tempKalmanData.push(data.temperature_kalman);
+
+humidRawData.push(data.humidity_raw);
+humidKalmanData.push(data.humidity_kalman);
+
+tableData.push({
+
+time:timeString,
+
+tRaw:data.temperature_raw,
+tKal:data.temperature_kalman,
+
+hRaw:data.humidity_raw,
+hKal:data.humidity_kalman
+
+});
+
+/* LIMIT 1 JAM */
+
+while(labels.length > MAX_DATA_POINTS){
+
+labels.shift();
+
+tempRawData.shift();
+tempKalmanData.shift();
+
+humidRawData.shift();
+humidKalmanData.shift();
+
+tableData.shift();
+
+}
+
+updateTable();
+
+tempChart.update();
+humidChart.update();
+
+}
+
+/* ================= RESET GRAFIK SUHU ================= */
+
+function resetTempGraph(){
+
+labels = [];
+
+tempRawData = [];
+tempKalmanData = [];
+
+tableData = [];
+
+tempChart.data.labels = labels;
+
+tempChart.data.datasets[0].data = tempRawData;
+tempChart.data.datasets[1].data = tempKalmanData;
+
+tempChart.update();
+
+db.ref("history").remove();
+
+updateTable();
+
+}
+
+/* ================= RESET GRAFIK KELEMBAPAN ================= */
+
+function resetHumidGraph(){
+
+labels = [];
+
+humidRawData = [];
+humidKalmanData = [];
+
+tableData = [];
+
+humidChart.data.labels = labels;
+
+humidChart.data.datasets[0].data = humidRawData;
+humidChart.data.datasets[1].data = humidKalmanData;
+
+humidChart.update();
+
+db.ref("history").remove();
+
+updateTable();
+
+}
+
+/* ================= STATUS ================= */
+
+function setStatus(id,status){
+
+const el = document.getElementById(id);
+
+if(status){
+
+el.innerHTML = "ON";
+el.className = "status-on";
+
+}else{
+
+el.innerHTML = "OFF";
+el.className = "status-off";
+
+}
+
+}
+
+/* ================= MOTOR TIMER ================= */
+
+function updateMotorStatus(){
+
+const now = new Date();
+
+const minutes = now.getMinutes();
+
+if(minutes === 0){
+
+setStatus('motor-status',true);
+
+}else{
+
+setStatus('motor-status',false);
+
+}
+
+}
+
+/* ================= UPDATE TABLE ================= */
+
+function updateTable(){
+
+const tempTable =
+document.getElementById('temp-table');
+
+const humidTable =
+document.getElementById('humid-table');
+
+tempTable.innerHTML='';
+humidTable.innerHTML='';
+
+for(let i=tableData.length-1;i>=0;i--){
+
+const d=tableData[i];
+
+tempTable.innerHTML += `
+<tr>
+<td>${d.time}</td>
+<td>${d.tRaw.toFixed(1)}</td>
+<td>${d.tKal.toFixed(2)}</td>
+</tr>
+`;
+
+humidTable.innerHTML += `
+<tr>
+<td>${d.time}</td>
+<td>${d.hRaw.toFixed(1)}</td>
+<td>${d.hKal.toFixed(2)}</td>
+</tr>
+`;
+
+}
+
+}
+
+/* ================= DOWNLOAD SUHU ================= */
+
+function downloadExcelTemp(){
+
+let data = [
+["Waktu","Suhu Raw","Suhu Kalman"]
+];
+
+tableData.forEach(d=>{
+
+data.push([
+d.time,
+d.tRaw,
+d.tKal
+]);
+
+});
+
+const ws = XLSX.utils.aoa_to_sheet(data);
+
+const wb = XLSX.utils.book_new();
+
+XLSX.utils.book_append_sheet(
+wb,
+ws,
+"Data Suhu"
+);
+
+XLSX.writeFile(
+wb,
+"data_suhu.xlsx"
+);
+
+}
+
+/* ================= DOWNLOAD HUMID ================= */
+
+function downloadExcelHumid(){
+
+let data = [
+["Waktu","Humid Raw","Humid Kalman"]
+];
+
+tableData.forEach(d=>{
+
+data.push([
+d.time,
+d.hRaw,
+d.hKal
+]);
+
+});
+
+const ws = XLSX.utils.aoa_to_sheet(data);
+
+const wb = XLSX.utils.book_new();
+
+XLSX.utils.book_append_sheet(
+wb,
+ws,
+"Data Kelembapan"
+);
+
+XLSX.writeFile(
+wb,
+"data_kelembapan.xlsx"
+);
+
+}
+
+/* ================= FIREBASE LIVE ================= */
+
+db.ref("sensor").on("value", snap=>{
+
+if(snap.exists()){
+
+processData(snap.val());
+
+document.getElementById('wifi-status').innerHTML =
+"Terhubung";
+
+document.getElementById('wifi-status').className =
+"text-sm font-medium text-green-500";
+
+document.getElementById('wifi-dot').className =
+"w-3 h-3 rounded-full bg-green-500";
+
+}else{
+
+document.getElementById('wifi-status').innerHTML =
+"Tidak Terhubung";
+
+document.getElementById('wifi-status').className =
+"text-sm font-medium text-red-500";
+
+document.getElementById('wifi-dot').className =
+"w-3 h-3 rounded-full bg-red-500";
+
+}
+
+});
+
+</script>
+
+</body>
+</html>
